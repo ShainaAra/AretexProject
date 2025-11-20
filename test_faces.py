@@ -8,7 +8,7 @@ def test_single_face(image_path):
     print(f"\nTesting: {image_path}")
 
     if not os.path.exists(image_path):
-        print(f"❌ File not found: {image_path}")
+        print(f" File not found: {image_path}")
         return False
 
     image = face_recognition.load_image_file(image_path)
@@ -16,10 +16,10 @@ def test_single_face(image_path):
     face_encodings = face_recognition.face_encodings(image, face_locations)
 
     if face_encodings:
-        print(f"✅ Face detected and encoded successfully")
+        print(f" Face detected and encoded successfully")
         return True
     else:
-        print(f"❌ No face detected in {image_path}")
+        print(f" No face detected in {image_path}")
         return False
 
 
