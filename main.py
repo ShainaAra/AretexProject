@@ -1,7 +1,6 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
 import threading
-import requests
 from datetime import datetime
 from PIL import Image, ImageTk
 import cv2
@@ -9,13 +8,22 @@ import os
 
 # --- Import modules ---
 from face_recog import load_known_faces, recognize_face_from_frame
-from config import WEB_APP_URL
+from google_oauth import CLIENT_ID, CLIENT_SECRET
+from google_oauth import get_sheets_service
+from config import GOOGLE_SHEET_URL
+from employee_data import get_employee_display_name
 
 # --- Global Variables ---
 KNOWN_FACES, KNOWN_NAMES = load_known_faces()
 
 print("🔹 Loading employee faces...")
 print(f"✅ Loaded {len(KNOWN_FACES)} known faces.")
+
+# DEBUG: Print exactly what was loaded
+print("📋 Employees loaded:")
+for i, name in enumerate(KNOWN_NAMES):
+    display_name = get_employee_display_name(name)
+    print(f"   {i+1}. {name} -> {display_name}")
 
 if len(KNOWN_FACES) == 0:
     print("❌ CRITICAL: No employee faces loaded!")
@@ -26,6 +34,8 @@ if len(KNOWN_FACES) == 0:
 else:
     print(f"🎯 Employees loaded: {', '.join(KNOWN_NAMES)}")
 
+# Rest of your main.py code remains the same...
+# [Keep all your existing main.py code here]
 
 class AttendanceApp(tk.Tk):
     """Main application class for the Attendance System with sidebar toggle."""
@@ -108,7 +118,7 @@ class AttendanceApp(tk.Tk):
         export_btn.pack(fill="x", pady=5, padx=10)
         export_btn.configure(takefocus=0)  # Remove focus ability
 
-        about_btn = ttk.Button(self.sidebar_frame, text="ℹ️ About",
+        about_btn = ttk.Button(self.sidebar_frame, text="About",
                                command=self.show_about_tab, style='T.TButton')
         about_btn.pack(fill="x", pady=5, padx=10)
         about_btn.configure(takefocus=0)  # Remove focus ability
@@ -140,8 +150,48 @@ class AttendanceApp(tk.Tk):
 class AttendanceTab(tk.Frame):
     """The main tab for employee clock-in/out, with embedded camera."""
 
+    def log_to_google_sheets_api(self, data):
+        try:
+            # This automatically uses token.json or prompts OAuth login if missing
+            service = get_sheets_service()
+            sheet = service.spreadsheets()
+
+            SPREADSHEET_ID = "1JZBwZeWy0tk76j1PhRc3MDPyqUWd-9jT8-XEUqWwgk0"
+            RANGE = "Sheet1!A:E"
+
+            values = [[
+                data["date"],
+                data["employee_id"],
+                data["name"],
+                data["time_in"],
+                data["time_out"]
+            ]]
+
+            body = {"values": values}
+
+            sheet.values().append(
+                spreadsheetId=SPREADSHEET_ID,
+                range=RANGE,
+                valueInputOption="USER_ENTERED",
+                body=body
+            ).execute()
+
+            self.status_label.config(text="Logged to Google Sheets!", foreground="green")
+
+        except Exception as e:
+            self.status_label.config(text=f"API Error: {e}", foreground="red")
+            print("ERROR:", e)
+
     def __init__(self, master, app_ref):
         super().__init__(master, bg="white")
+
+        # --- Check for first-time Google OAuth login ---
+        if not os.path.exists("token.json"):
+            messagebox.showinfo(
+                "Google Login Required",
+                "Please complete the Google OAuth login in the browser to enable Google Sheets logging."
+            )
+
         self.app_ref = app_ref
         self.video_capture = None
         self.is_running = False
@@ -160,7 +210,7 @@ class AttendanceTab(tk.Frame):
 
         # Update status label based on whether faces are loaded
         if len(KNOWN_FACES) == 0:
-            status_text = "⚠️ No employee faces loaded! Please add photos to 'aretex_employees' folder"
+            status_text = " No employee faces loaded! Please add photos to 'aretex_employees' folder"
             status_color = "red"
         else:
             status_text = f"Camera Active. Ready to recognize {len(KNOWN_FACES)} employees."
@@ -272,19 +322,35 @@ class AttendanceTab(tk.Frame):
         threading.Thread(target=self.recognize_face_loop, daemon=True).start()
 
     def recognize_face_loop(self):
-        """Runs face recognition in a separate thread until a face is recognized."""
+        """
+        Runs face recognition in a separate thread until a known face is recognized.
+        Ignores unknown faces and updates status messages accordingly.
+        """
         while self.recognition_active and self.video_capture.isOpened():
             ret, frame = self.video_capture.read()
             if not ret:
                 continue
 
-            name, _ = recognize_face_from_frame(frame, KNOWN_FACES, KNOWN_NAMES)
+            name, recognized = recognize_face_from_frame(frame, KNOWN_FACES, KNOWN_NAMES)
 
-            if name:
+            if recognized:
+                # Stop the recognition loop
                 self.recognition_active = False
-                self.show_popup(name, self.recognition_mode)
+
+                # Show greeting popup
+                self.after(0, lambda: self.show_popup(name, self.recognition_mode))
+
+                # Log attendance
                 self.mark_attendance(self.recognition_mode, name)
                 break
+            else:
+                # Update status if unknown face detected
+                self.after(0, lambda: self.status_label.config(
+                    text="Face not recognized. Please try again.", foreground="orange"
+                ))
+
+            # Small sleep to reduce CPU usage
+            cv2.waitKey(100)
 
     def show_popup(self, name, mode):
         """Show a temporary popup message for 5 seconds when a face is recognized."""
@@ -341,7 +407,10 @@ class AttendanceTab(tk.Frame):
             "time_out": now.strftime("%H:%M:%S") if mode == "out" else "",
         }
 
-        threading.Thread(target=self.log_to_google_sheets, args=(data,), daemon=True).start()
+        threading.Thread(
+            target=lambda: self.log_to_google_sheets_api(data),
+            daemon=True
+        ).start()
 
 
 class ExportTab(tk.Frame):
@@ -355,13 +424,16 @@ class ExportTab(tk.Frame):
         ttk.Label(self, text="This tab links to the Attendance Log on Google Sheets for export.",
                   font=("Arial", 12), background="white").pack(pady=10)
 
-        export_url = WEB_APP_URL.replace("/exec", "/edit")
+        export_url = GOOGLE_SHEET_URL
+
         ttk.Label(self, text=f"Access Google Sheet Log (Read-Only):",
                   font=("Arial", 10, "bold"), background="white").pack(pady=(20, 5))
+
         link_label = ttk.Label(self, text=export_url, foreground="blue", cursor="hand2",
                                font=("Arial", 10), background="white")
         link_label.pack()
-        ttk.Label(self, text="(You may need to manually copy and paste the link into your browser)",
+
+        ttk.Label(self, text="(Copy and paste the link into your browser if it does not open automatically.)",
                   foreground="gray", font=("Arial", 9), background="white").pack(pady=5)
 
 
