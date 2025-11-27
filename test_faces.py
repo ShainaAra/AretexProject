@@ -24,7 +24,7 @@ def test_single_face(image_path):
 
 
 # Test all employee images
-employees = ["EMP001.jpeg", "EMP002.jpeg", "EMP003.jpeg", "EMP004.jpeg"]
+employees = ["Jamie Jodelle.jpeg", "Jenella Yvonne.jpeg", "Adrian Nash.jpeg", "Shaina Ara" ]
 folder = "aretex_employees"
 
 for emp_file in employees:

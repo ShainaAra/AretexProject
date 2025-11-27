@@ -14,28 +14,23 @@ from config import GOOGLE_SHEET_URL
 from employee_data import get_employee_display_name
 
 # --- Global Variables ---
-KNOWN_FACES, KNOWN_NAMES = load_known_faces()
-
-print("🔹 Loading employee faces...")
-print(f"✅ Loaded {len(KNOWN_FACES)} known faces.")
+KNOWN_FACES, KNOWN_NAMES, EMPLOYEE_DATA_MAP = load_known_faces()
 
 # DEBUG: Print exactly what was loaded
 print("📋 Employees loaded:")
 for i, name in enumerate(KNOWN_NAMES):
     display_name = get_employee_display_name(name)
-    print(f"   {i+1}. {name} -> {display_name}")
+    print(f"   {i + 1}. {name} -> {display_name}")
 
 if len(KNOWN_FACES) == 0:
     print("❌ CRITICAL: No employee faces loaded!")
     print("💡 Please check:")
     print("   1. 'aretex_employees' folder exists")
-    print("   2. Folder contains employee photos (EMP001.jpeg, EMP002.jpeg, etc.)")
+    print("   2. Folder contains employee photos (Jamie Jodelle.jpeg, Jenella Yvonne.jpeg, ,  etc.)")
     print("   3. Photos contain clear front-facing faces")
 else:
     print(f"🎯 Employees loaded: {', '.join(KNOWN_NAMES)}")
 
-# Rest of your main.py code remains the same...
-# [Keep all your existing main.py code here]
 
 class AttendanceApp(tk.Tk):
     """Main application class for the Attendance System with sidebar toggle."""
@@ -93,7 +88,6 @@ class AttendanceApp(tk.Tk):
         logo_label = tk.Label(self.sidebar_frame, text="aretex", font=("Arial", 28, "bold"), fg="white", bg="#1a237e")
         logo_label.pack(pady=(10, 5))
 
-
         # Configure sidebar button style to remove focus highlights
         self.style.configure('T.TButton',
                              font=('Arial', 12, 'bold'),
@@ -142,8 +136,11 @@ class AttendanceApp(tk.Tk):
         self.switch_tab(AboutTab)
 
     def on_closing(self):
+        print("🔄 Shutting down application...")
         if isinstance(self.current_tab, AttendanceTab):
+            print("🔄 Stopping video feed...")
             self.current_tab.stop_video_feed()
+        print("✅ Application shutdown complete")
         self.destroy()
 
 
@@ -154,33 +151,107 @@ class AttendanceTab(tk.Frame):
         try:
             # This automatically uses token.json or prompts OAuth login if missing
             service = get_sheets_service()
+            if service is None:
+                self.status_label.config(text="Google Sheets authentication failed", foreground="red")
+                return
+
             sheet = service.spreadsheets()
-
             SPREADSHEET_ID = "1JZBwZeWy0tk76j1PhRc3MDPyqUWd-9jT8-XEUqWwgk0"
-            RANGE = "Sheet1!A:E"
 
-            values = [[
-                data["date"],
-                data["employee_id"],
-                data["name"],
-                data["time_in"],
-                data["time_out"]
-            ]]
+            # For Time Out: Try to find existing row to update
+            if data["time_out"]:  # This is a Time Out action
+                # First, read all existing data to find matching row
+                result = sheet.values().get(
+                    spreadsheetId=SPREADSHEET_ID,
+                    range="Sheet1!A:E"
+                ).execute()
 
-            body = {"values": values}
+                values = result.get('values', [])
 
-            sheet.values().append(
-                spreadsheetId=SPREADSHEET_ID,
-                range=RANGE,
-                valueInputOption="USER_ENTERED",
-                body=body
-            ).execute()
+                # Look for a row with same date, employee_id, and empty time_out
+                row_to_update = None
+                for i, row in enumerate(values):
+                    if (len(row) >= 5 and
+                            row[0] == data["date"] and  # Same date
+                            row[1] == data["employee_id"] and  # Same employee
+                            row[3] and  # Has time_in
+                            (len(row) < 5 or not row[4])):  # No time_out or empty time_out
+                        row_to_update = i + 1  # Sheets are 1-indexed
+                        break
 
-            self.status_label.config(text="Logged to Google Sheets!", foreground="green")
+                if row_to_update:
+                    # Update the existing row with time_out
+                    update_range = f"Sheet1!E{row_to_update}"
+                    update_body = {
+                        "values": [[data["time_out"]]]
+                    }
+
+                    result = sheet.values().update(
+                        spreadsheetId=SPREADSHEET_ID,
+                        range=update_range,
+                        valueInputOption="USER_ENTERED",
+                        body=update_body
+                    ).execute()
+
+                    print(f"✅ Updated Time Out for {data['name']} at row {row_to_update}")
+                    self.status_label.config(text="Time Out logged successfully!", foreground="green")
+                else:
+                    # No matching Time In found, create new row
+                    RANGE = "Sheet1!A:E"
+                    values = [[
+                        data["date"],
+                        data["employee_id"],
+                        data["name"],
+                        "",  # Empty time_in since this is time_out only
+                        data["time_out"]
+                    ]]
+
+                    body = {"values": values}
+                    result = sheet.values().append(
+                        spreadsheetId=SPREADSHEET_ID,
+                        range=RANGE,
+                        valueInputOption="USER_ENTERED",
+                        body=body
+                    ).execute()
+
+                    print(f"✅ Created new Time Out entry for {data['name']} (no matching Time In found)")
+                    self.status_label.config(text="Time Out logged (no matching Time In)", foreground="orange")
+
+            else:  # This is a Time In action
+                RANGE = "Sheet1!A:E"
+                values = [[
+                    data["date"],
+                    data["employee_id"],
+                    data["name"],
+                    data["time_in"],
+                    ""  # Empty time_out
+                ]]
+
+                body = {"values": values}
+                result = sheet.values().append(
+                    spreadsheetId=SPREADSHEET_ID,
+                    range=RANGE,
+                    valueInputOption="USER_ENTERED",
+                    body=body
+                ).execute()
+
+                print(f"✅ Time In logged for {data['name']}")
+                self.status_label.config(text="Time In logged successfully!", foreground="green")
 
         except Exception as e:
-            self.status_label.config(text=f"API Error: {e}", foreground="red")
-            print("ERROR:", e)
+            error_msg = f"API Error: {str(e)}"
+            print(f"❌ {error_msg}")
+            self.status_label.config(text=error_msg, foreground="red")
+
+            # Show more detailed error message for common issues
+            if "token" in str(e).lower():
+                messagebox.showerror("Authentication Error",
+                                     "Google authentication failed. Please check your internet connection and try again.")
+            elif "spreadsheet" in str(e).lower():
+                messagebox.showerror("Spreadsheet Error",
+                                     "Cannot access Google Sheet. Please check:\n"
+                                     "1. The spreadsheet exists and is shared with your account\n"
+                                     "2. You have edit permissions")
 
     def __init__(self, master, app_ref):
         super().__init__(master, bg="white")
@@ -207,6 +278,17 @@ class AttendanceTab(tk.Frame):
 
         self.camera_label = tk.Label(self, bg="#000000", width=640, height=480)
         self.camera_label.pack(pady=10)
+
+        # Alert label for displaying recognition messages - MAKE SURE THIS EXISTS
+        self.alert_label = ttk.Label(
+            self,
+            text="",
+            font=("Arial", 12, "bold"),
+            background="white",
+            foreground="red",
+            wraplength=600  # Allow text to wrap
+        )
+        self.alert_label.pack(pady=(5, 5))
 
         # Update status label based on whether faces are loaded
         if len(KNOWN_FACES) == 0:
@@ -253,6 +335,19 @@ class AttendanceTab(tk.Frame):
             for widget in button_frame.winfo_children():
                 widget.configure(state="disabled")
 
+    def show_alert_message(self, message, alert_type="warning"):
+        """Display alert message in the UI"""
+        colors = {
+            "warning": "red",
+            "success": "green",
+            "info": "blue"
+        }
+        self.alert_label.config(text=message, foreground=colors.get(alert_type, "red"))
+
+    def clear_alert_message(self):
+        """Clear the alert message"""
+        self.alert_label.config(text="")
+
     def start_video_feed(self):
         self.video_capture = cv2.VideoCapture(0)
         if not self.video_capture.isOpened():
@@ -265,21 +360,38 @@ class AttendanceTab(tk.Frame):
         if not self.is_running:
             return
 
-        ret, frame = self.video_capture.read()
-        if ret:
-            cv2image = cv2.cvtColor(frame, cv2.COLOR_BGR2RGBA)
-            img = Image.fromarray(cv2image)
-            imgtk = ImageTk.PhotoImage(image=img)
-            self.camera_label.imgtk = imgtk
-            self.camera_label.configure(image=imgtk)
+        try:
+            ret, frame = self.video_capture.read()
+            if ret and frame is not None:
+                # Convert frame to RGB for PIL
+                cv2image = cv2.cvtColor(frame, cv2.COLOR_BGR2RGBA)
+                img = Image.fromarray(cv2image)
+                imgtk = ImageTk.PhotoImage(image=img)
+                self.camera_label.imgtk = imgtk  # Keep a reference to prevent garbage collection
+                self.camera_label.configure(image=imgtk)
+            else:
+                print("⚠️  No frame received from camera")
 
-        self.after_id = self.app_ref.after(10, self.update_video_feed)
+        except Exception as e:
+            print(f"❌ Error in video feed: {e}")
+            # Don't stop the video feed on single frame error
+            # Just continue to next frame
+
+        # Schedule next update only if still running
+        if self.is_running:
+            self.after_id = self.app_ref.after(10, self.update_video_feed)
 
     def stop_video_feed(self):
         if self.is_running:
-            self.app_ref.after_cancel(self.after_id)
-            self.video_capture.release()
             self.is_running = False
+            # Cancel any pending updates
+            if self.after_id:
+                self.app_ref.after_cancel(self.after_id)
+                self.after_id = None
+            # Release camera
+            if self.video_capture:
+                self.video_capture.release()
+            # Clear camera display
             self.camera_label.configure(image=None, text="Camera Feed Stopped", bg="#f5f5f5")
 
     def log_to_google_sheets(self, data):
@@ -318,73 +430,184 @@ class AttendanceTab(tk.Frame):
         self.recognition_active = True
         self.status_label.config(text=f"Searching for face for Time {mode.upper()}...", foreground="blue")
         self.greeting_label.config(text="")
+        self.clear_alert_message()  # Clear any previous alerts
 
         threading.Thread(target=self.recognize_face_loop, daemon=True).start()
 
     def recognize_face_loop(self):
         """
         Runs face recognition in a separate thread until a known face is recognized.
-        Ignores unknown faces and updates status messages accordingly.
+        Provides better feedback for unknown faces.
         """
-        while self.recognition_active and self.video_capture.isOpened():
+        max_attempts = 10  # Limit recognition attempts
+        attempt_count = 0
+
+        while (self.recognition_active and
+               self.video_capture.isOpened() and
+               attempt_count < max_attempts):
+
             ret, frame = self.video_capture.read()
             if not ret:
                 continue
 
-            name, recognized = recognize_face_from_frame(frame, KNOWN_FACES, KNOWN_NAMES)
+            # FIX: This function returns a dictionary, not multiple values
+            result = recognize_face_from_frame(frame, KNOWN_FACES, KNOWN_NAMES)
+            name = result['name']
+            recognized = result['recognized']
+            alert_message = result['alert_message']
+
+            attempt_count += 1
+
+            # ... rest of your code remains the same ...
 
             if recognized:
-                # Stop the recognition loop
-                self.recognition_active = False
-
-                # Show greeting popup
-                self.after(0, lambda: self.show_popup(name, self.recognition_mode))
-
-                # Log attendance
-                self.mark_attendance(self.recognition_mode, name)
-                break
+                if name == "Unknown":
+                    # Unknown face detected - show alert in UI
+                    self.recognition_active = False
+                    self.after(0, lambda: self.show_alert_message(
+                        "Face Not Recognized. Please see HR.",
+                        "warning"
+                    ))
+                    self.after(0, lambda: self.status_label.config(
+                        text="Employee not recognized in system",
+                        foreground="red"
+                    ))
+                    # Keep the alert visible for longer
+                    self.after(8000, lambda: self.clear_alert_message())  # Clear alert after 8 seconds
+                    self.after(5000, lambda: self.reset_camera_status())
+                    break  # Stop the loop completely
+                elif name == "No employees loaded":
+                    # No faces loaded at all
+                    self.recognition_active = False
+                    self.after(0, lambda: self.status_label.config(
+                        text="No employee data loaded. Please add photos to 'aretex_employees' folder.",
+                        foreground="red"
+                    ))
+                    self.after(0, lambda: messagebox.showerror(
+                        "Configuration Error",
+                        "No employee faces found. Please add employee photos to the 'aretex_employees' folder."
+                    ))
+                    break
+                else:
+                    # Successfully recognized known employee
+                    self.recognition_active = False
+                    self.after(0, lambda: self.show_popup(name, self.recognition_mode))
+                    self.after(0, lambda: self.mark_attendance(self.recognition_mode, name))
+                    break
             else:
-                # Update status if unknown face detected
-                self.after(0, lambda: self.status_label.config(
-                    text="Face not recognized. Please try again.", foreground="orange"
-                ))
+                if alert_message:
+                    # Show alert message in UI for unknown faces
+                    self.recognition_active = False
+                    self.after(0, lambda: self.show_alert_message(alert_message, "warning"))
+                    self.after(0, lambda: self.status_label.config(
+                        text="Employee not recognized",
+                        foreground="red"
+                    ))
+                    self.after(8000, lambda: self.clear_alert_message())
+                    self.after(5000, lambda: self.reset_camera_status())
+                    break
+                else:
+                    # No face detected in frame
+                    self.after(0, lambda: self.status_label.config(
+                        text="No face detected. Please position yourself in front of the camera.",
+                        foreground="blue"
+                    ))
 
             # Small sleep to reduce CPU usage
             cv2.waitKey(100)
 
+        # If max attempts reached without recognition
+        if attempt_count >= max_attempts and self.recognition_active:
+            self.recognition_active = False
+            self.after(0, lambda: self.status_label.config(
+                text="Recognition timeout. Please try again.",
+                foreground="orange"
+            ))
+            self.after(3000, lambda: self.reset_camera_status())
+
+    def reset_camera_status(self):
+        """Reset the camera status message after recognition attempts"""
+        if len(KNOWN_FACES) > 0:
+            self.status_label.config(
+                text=f"Camera Active. Ready to recognize {len(KNOWN_FACES)} employees.",
+                foreground="green"
+            )
+        else:
+            self.status_label.config(
+                text="No employee faces loaded! Please add photos to 'aretex_employees' folder",
+                foreground="red"
+            )
+        self.greeting_label.config(text="")
+        self.clear_alert_message()
+
     def show_popup(self, name, mode):
-        """Show a temporary popup message for 5 seconds when a face is recognized."""
+        """Show a popup message centered over the face detection camera."""
+        display_name = get_employee_display_name(name)
+
         if mode == "in":
-            greeting = f"Welcome, {name.split('_')[0]}! Good morning!"
+            greeting = f"Welcome, {display_name}! Good morning!"
             color = "#28a745"
         else:
-            greeting = f"Goodbye, {name.split('_')[0]}! Good afternoon!"
+            greeting = f"Goodbye, {display_name}! Good afternoon!"
             color = "#dc3545"
 
         popup = tk.Toplevel(self)
         popup.title("Employee Recognized")
-        popup.geometry("350x120")
+
+        # Set size
+        popup_width = 500
+        popup_height = 160
+
+        # CENTER OVER CAMERA BORDER - Key change here
+        # Get camera widget position and dimensions
+        camera_x = self.camera_label.winfo_rootx()
+        camera_y = self.camera_label.winfo_rooty()
+        camera_width = self.camera_label.winfo_width()
+        camera_height = self.camera_label.winfo_height()
+
+        # Calculate center position relative to camera border
+        x = camera_x + (camera_width - popup_width) // 2
+        y = camera_y + (camera_height - popup_height) // 2
+
+        popup.geometry(f"{popup_width}x{popup_height}+{x}+{y}")
         popup.configure(bg=color)
         popup.resizable(False, False)
 
-        label = tk.Label(popup, text=greeting, font=("Arial", 16, "bold"), fg="white", bg=color)
-        label.pack(expand=True, fill="both", padx=10, pady=10)
-
-        # Center the popup on the screen
-        x = self.winfo_screenwidth() // 2 - 175
-        y = self.winfo_screenheight() // 2 - 60
-        popup.geometry(f"+{x}+{y}")
+        # Simple centered label
+        label = tk.Label(
+            popup,
+            text=greeting,
+            font=("Arial", 16, "bold"),
+            fg="white",
+            bg=color,
+            wraplength=450
+        )
+        label.pack(expand=True)
 
         popup.after(5000, popup.destroy)
 
+        # Update main UI
+        self.greeting_label.config(text=greeting, foreground=color)
+        self.status_label.config(text=f"Clocked {mode.upper()} for {display_name}", foreground=color)
+
     def mark_attendance(self, mode, name):
-        if not name or name == "Unknown":
-            self.after(0, lambda: self.status_label.config(text="Face not recognized or Unknown!", foreground="red"))
-            self.after(0, lambda: messagebox.showerror("Error", "Face not recognized. Please try again."))
-            self.after(3000, lambda: self.status_label.config(
-                text=f"Camera Active. Ready to recognize {len(KNOWN_FACES)} employees.", foreground="green"))
+        # Check if this is a valid employee
+        if not name or name == "Unknown" or name == "No employees loaded":
+            self.after(0, lambda: self.status_label.config(
+                text="Employee not recognized in system!",
+                foreground="red"
+            ))
+            self.after(0, lambda: messagebox.showerror(
+                "Recognition Error",
+                "Your face was not recognized as an employee in the system.\n\n"
+                "Please contact your administrator to:\n"
+                "1. Add your photo to the system\n"
+                "2. Verify your employee record"
+            ))
+            self.after(3000, lambda: self.reset_camera_status())
             return
 
+        # Rest of your existing mark_attendance code...
         employee_id = name.split("_")[1] if "_" in name else name
         now = datetime.now()
 
