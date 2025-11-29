@@ -1,4 +1,3 @@
-# face_recog.py
 import face_recognition
 import cv2
 import numpy as np
@@ -61,7 +60,7 @@ def load_known_faces(images_dir="aretex_employees"):
     return known_faces, known_names, employee_data_map
 
 
-def recognize_face_from_frame(frame, known_faces, known_names, tolerance=0.5):
+def recognize_face_from_frame(frame, known_faces, known_names, tolerance=0.6):
     """
     Processes a single OpenCV frame for face recognition.
     Returns:
