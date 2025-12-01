@@ -93,3 +93,11 @@ Reporting: Managers can export data to Excel for analysis
 
 
 
+
+**Demo for Aretex FaceLog System**
+https://www.canva.com/design/DAGm08A61Bc/xVGxuLaicTLJV4OUffyVrg/edit?utm_content=DAGm08A61Bc&utm_campaign=designshare&utm_medium=link2&utm_source=sharebutton
+
+
+
+
+
