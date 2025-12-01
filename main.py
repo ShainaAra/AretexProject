@@ -41,7 +41,7 @@ class AttendanceApp(tk.Tk):
 
     def __init__(self):
         super().__init__()
-        self.title("Aretex Employee Attendance System")
+        self.title("Aretex FaceLog System")
 
         # Use maximized window instead of fullscreen to keep window controls
         self.state('zoomed')  # This maximizes the window but keeps title bar and controls
@@ -61,7 +61,7 @@ class AttendanceApp(tk.Tk):
         self.main_container.pack(fill="both", expand=True)
 
         # --- Navbar frame ---
-        self.navbar_frame = tk.Frame(self.main_container, bg="#1a237e", height=60)
+        self.navbar_frame = tk.Frame(self.main_container, bg="#32449C", height=60)
         self.navbar_frame.pack(fill="x", padx=0, pady=0)
         self.navbar_frame.pack_propagate(False)  # Prevent frame from shrinking
 
@@ -70,7 +70,7 @@ class AttendanceApp(tk.Tk):
         self.content_container.pack(fill="both", expand=True)
 
         # --- Frames ---
-        self.sidebar_frame = tk.Frame(self.content_container, bg="#1a237e", width=200)
+        self.sidebar_frame = tk.Frame(self.content_container, bg="#32449C", width=200)  # CHANGED: #1a237e to #32449C
         self.sidebar_frame.pack(side="left", fill="y")
         self.content_frame = tk.Frame(self.content_container, bg="white")
         self.content_frame.pack(side="right", fill="both", expand=True)
@@ -84,7 +84,7 @@ class AttendanceApp(tk.Tk):
     def setup_navbar(self):
         """Setup the navbar with logo only"""
         # Create a container frame for navbar content
-        navbar_content = tk.Frame(self.navbar_frame, bg="#1a237e")
+        navbar_content = tk.Frame(self.navbar_frame, bg="#32449C")
         navbar_content.pack(fill="both", padx=20, pady=10)
 
         # Load and display the logo image on the left
@@ -95,7 +95,7 @@ class AttendanceApp(tk.Tk):
             logo_image = logo_image.resize((160, 60), Image.Resampling.LANCZOS)
             self.logo_photo = ImageTk.PhotoImage(logo_image)
 
-            logo_label = tk.Label(navbar_content, image=self.logo_photo, bg="#1a237e")
+            logo_label = tk.Label(navbar_content, image=self.logo_photo, bg="#32449C")
             logo_label.pack(side="left", padx=(0, 15))
 
         except Exception as e:
@@ -114,7 +114,7 @@ class AttendanceApp(tk.Tk):
 
     def setup_sidebar(self):
         # Create a header frame for sidebar (empty since we moved logo to navbar)
-        header_frame = tk.Frame(self.sidebar_frame, bg="#1a237e", height=20)
+        header_frame = tk.Frame(self.sidebar_frame, bg="#32449C", height=20)  # CHANGED: #1a237e to #32449C
         header_frame.pack(fill="x", pady=(0, 10))
         header_frame.pack_propagate(False)
 
@@ -135,7 +135,7 @@ class AttendanceApp(tk.Tk):
         # Create sidebar buttons with left alignment
         attendance_btn = ttk.Button(
             self.sidebar_frame,
-            text="👤 Employee Attendance",
+            text="👤 Aretex FaceLog System",
             command=self.show_attendance_tab,
             style='T.TButton'
         )
@@ -330,7 +330,7 @@ class AttendanceTab(tk.Frame):
         self.start_video_feed()
 
     def setup_ui(self):
-        ttk.Label(self, text="Employee Attendance", font=("Arial", 18, "bold"), background="white").pack(pady=(0, 20))
+        ttk.Label(self, text="Aretex FaceLog System", font=("Arial", 18, "bold"), background="white").pack(pady=(0, 20))
 
         self.camera_label = tk.Label(self, bg="#000000", width=640, height=480)
         self.camera_label.pack(pady=10)
@@ -353,7 +353,7 @@ class AttendanceTab(tk.Frame):
         style = ttk.Style()
         style.configure('TimeButton.TButton',
                         font=('Arial', 14, 'bold'),
-                        background='#ff9800',
+                        background='#EF8B16',
                         foreground='black',
                         borderwidth=0,
                         padding=10,
@@ -518,7 +518,7 @@ class AttendanceTab(tk.Frame):
                     # Unknown face detected
                     self.recognition_active = False
                     self.after(0, lambda: self.show_alert_message(
-                        "Face Not Recognized. Please see HR.",
+                        "Employee Not Recognized. Please see HR.",
                         "error"
                     ))
                     break

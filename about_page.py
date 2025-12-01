@@ -11,26 +11,28 @@ class AboutTab(tk.Frame):
         self.setup_ui()
 
     def setup_ui(self):
-        ttk.Label(self, text="About Aretex Attendance System",
-                  font=("Arial", 18, "bold"), background="white").pack(pady=20)
+        ttk.Label(self, text="Aretex FaceLog System",
+                  font=("Arial", 20, "bold"), background="white").pack(pady=20)
 
         about_text = """
-Aretex Employee Attendance System
+A Face Recognition-Based Attendance System for the Employees of Aretex
+        
 
-Version: 1.0
-Developed for Aretex Corporation
+Automatically identify employees using their facial features
+Record clock-in and clock-out times in real-time
+Store attendance data directly to Google Sheets
+Generate exportable reports for management
+
 
 Features:
 • Facial Recognition Attendance
-• Real-time Clock In/Out
-• Google Sheets Integration
-• Data Export Capabilities
-• Employee Management
-
-For support or questions, please contact your system administrator.
+• Smart Time Tracking
+• Data Management & Export 
+• User-Friendly Interface
+• Security & Validation
 """
 
-        text_widget = tk.Text(self, height=15, width=60, font=("Arial", 11),
+        text_widget = tk.Text(self, height=15, width=60, font=("Arial", 15),
                               wrap=tk.WORD, bg="white", relief="flat")
         text_widget.pack(pady=10, padx=20)
         text_widget.insert(1.0, about_text)
