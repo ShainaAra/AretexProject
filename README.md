@@ -69,6 +69,7 @@ Additional Libraries
 
 
 **How it Works?**
+
 Setup: Employee photos are stored in aretex_employees/ folder
 Authentication: Users complete Google OAuth login once
 Recognition: System detects faces and matches against known employees
